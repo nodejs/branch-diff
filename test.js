@@ -139,6 +139,22 @@ test('--version prints the package version', async () => {
   assert.deepEqual(await branchDiff('--version'), [`v ${version}`])
 })
 
+test('--help prints usage', async () => {
+  const help = await branchDiff('-h')
+  assert.equal(help[0], 'Usage: branch-diff [options] <base-branch> <comparison-branch>')
+  assert.ok(help.includes('  -g, --group            group commits by subsystem prefix'))
+  assert.ok(help.every((line) => line.length <= 80))
+})
+
+test('--help and README list the same options, sorted', async () => {
+  const help = (await branchDiff('--help')).join('\n')
+  const readme = (await readFile(new URL('./README.md', import.meta.url), 'utf8')).split('### Options')[1]
+  const helpOptions = [...help.matchAll(/^ {2}(?:-\w, )?--([\w-]+)/gm)].map((m) => m[1])
+  const readmeOptions = [...readme.matchAll(/^\* `--([\w-]+)/gm)].map((m) => m[1])
+  assert.deepEqual(helpOptions, helpOptions.toSorted())
+  assert.deepEqual(readmeOptions, helpOptions)
+})
+
 test('missing branch names is an error', async () => {
   await assert.rejects(branchDiff('main'), (err) => {
     assert.equal(err.code, 1)
