@@ -51,7 +51,7 @@ export async function branchDiff (branch1, branch2, options) {
   const repoPath = options.repoPath || process.cwd()
   const commit = await findMergeBase(repoPath, branch1, branch2)
   const branchCommits = await Promise.all([branch1, branch2].map(async (branch) => {
-    return collect(repoPath, branch, commit, branch === branch2 && options.endRef, options.gitLogFlags)
+    return collect(repoPath, branch, commit, branch === branch2 && options.endRef, options.paths)
   }))
   return await diffCollected(options, branchCommits)
 }
@@ -114,10 +114,10 @@ async function diffCollected (options, branchCommits) {
   return list
 }
 
-async function collect (repoPath, branch, startCommit, endRef, gitLogFlags = '') {
+async function collect (repoPath, branch, startCommit, endRef, paths = '') {
   const endrefcmd = endRef && replace(refcmd, { ref: endRef })
   const untilcmd = endRef ? replace(commitdatecmd, { refcmd: endrefcmd }) : ''
-  const _gitcmd = replace(gitcmd, { branch, startCommit, untilcmd, gitLogFlags })
+  const _gitcmd = replace(gitcmd, { branch, startCommit, untilcmd, gitLogFlags: paths ? ` -- ${paths}` : '' })
 
   const commitList = []
   await spawnCollect(_gitcmd, [], {
@@ -148,6 +148,7 @@ const cliOptions = {
   group: { type: 'boolean', short: 'g', help: 'group commits by subsystem prefix' },
   help: { type: 'boolean', short: 'h', help: 'print this help' },
   'patch-only': { type: 'boolean', help: 'alias for --exclude-label=semver-major,semver-minor' },
+  'paths': { type: 'string', help: 'space-separated list of paths to limit the output to commits touching a subset of the repository. See https://git-scm.com/docs/git-log#_history_simplification' },
   quiet: { type: 'boolean', short: 'q', help: 'do not print to stdout' },
   repo: { type: 'string', arg: '<repo>', help: 'GitHub repository, default derived from package.json' },
   'require-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'keep only commits from PRs with one of these labels' },
@@ -201,9 +202,9 @@ async function main () {
   }
 
   const options = {
-    gitLogFlags: argv['extra-git-log-flags'],
     group: argv.group,
     excludeLabels,
+    paths: argv.paths,
     requireLabels,
     endRef: argv['end-ref']
   }
