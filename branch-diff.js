@@ -120,7 +120,7 @@ async function collect (repoPath, branch, startCommit, endRef) {
   const _gitcmd = replace(gitcmd, { branch, startCommit, untilcmd })
 
   const commitList = []
-  await spawnPromisified(_gitcmd, [], {
+  await spawnCollect(_gitcmd, [], {
     shell: true,
     cwd: repoPath,
     stdio: ['ignore', 'pipe', 'inherit']
