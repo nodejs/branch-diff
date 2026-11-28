@@ -34,22 +34,12 @@ function replace (s, m) {
   return s
 }
 
-async function spawnPromisified (...args) {
-  const callback = args.pop()
-  const cp = spawn(...args)
-
-  const closeEv = once(cp, 'close')
-  closeEv.catch(() => {})
-
-  const result = await Promise.race([
-    once(cp, 'error').then(e => Promise.reject(e[0])),
-    callback(cp.stdout)
-  ])
-  const [code, signal] = await closeEv
+async function spawnCollect (cmd, args, opts, consume) {
+  const cp = spawn(cmd, args, opts)
+  const [result, [code, signal]] = await Promise.all([consume(cp.stdout), once(cp, 'close')])
   if (code !== 0) {
-    throw new Error(`Command "${args[0]} ${args[1].join(' ')}" exited with ${signal || code}`)
+    throw new Error(`Command "${[cmd, ...args].join(' ')}" exited with ${signal || code}`)
   }
-
   return result
 }
 
