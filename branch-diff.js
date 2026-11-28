@@ -148,7 +148,7 @@ const cliOptions = {
   group: { type: 'boolean', short: 'g', help: 'group commits by subsystem prefix' },
   help: { type: 'boolean', short: 'h', help: 'print this help' },
   'patch-only': { type: 'boolean', help: 'alias for --exclude-label=semver-major,semver-minor' },
-  'paths': { type: 'string', help: 'space-separated list of paths to limit the output to commits touching a subset of the repository. See https://git-scm.com/docs/git-log#_history_simplification' },
+  paths: { type: 'string', help: 'space-separated list of paths to limit the output to commits touching a subset of the repository. See https://git-scm.com/docs/git-log#_history_simplification' },
   quiet: { type: 'boolean', short: 'q', help: 'do not print to stdout' },
   repo: { type: 'string', arg: '<repo>', help: 'GitHub repository, default derived from package.json' },
   'require-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'keep only commits from PRs with one of these labels' },
