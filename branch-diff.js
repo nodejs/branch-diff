@@ -139,22 +139,22 @@ async function collect (repoPath, branch, startCommit, endRef) {
 
 // parseArgs ignores `arg` and `help`; they exist only to build the usage text.
 const cliOptions = {
+  'commit-url': { type: 'string', arg: '<url>', help: 'commit URL template, with {ref}, {ghUser}, {ghRepo}' },
+  'end-ref': { type: 'string', arg: '<ref>', help: 'only list <comparison-branch> commits up to the\ncommit date of <ref>' },
+  'exclude-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'drop commits from PRs with any of these labels' },
+  'filter-release': { type: 'boolean', help: 'drop Node-style release commits' },
+  'find-matching-prs': { type: 'boolean', help: 'look up PRs for commits without PR-URL metadata' },
   format: { type: 'string', arg: '<format>', help: 'simple (default), sequence, sha, plaintext, markdown\nor messageonly' },
   group: { type: 'boolean', short: 'g', help: 'group commits by subsystem prefix' },
-  reverse: { type: 'boolean', help: 'reverse the output order' },
-  'exclude-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'drop commits from PRs with any of these labels' },
-  'require-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'keep only commits from PRs with one of these labels' },
+  help: { type: 'boolean', short: 'h', help: 'print this help' },
   'patch-only': { type: 'boolean', help: 'alias for --exclude-label=semver-major,semver-minor' },
-  'filter-release': { type: 'boolean', help: 'drop Node-style release commits' },
-  'end-ref': { type: 'string', arg: '<ref>', help: 'only list <comparison-branch> commits up to the\ncommit date of <ref>' },
-  'sequence-drop': { type: 'string', arg: '<l,..>', help: 'with --format=sequence, mark commits from PRs with\nthese labels as drop instead of pick' },
-  'find-matching-prs': { type: 'boolean', help: 'look up PRs for commits without PR-URL metadata' },
-  'commit-url': { type: 'string', arg: '<url>', help: 'commit URL template, with {ref}, {ghUser}, {ghRepo}' },
-  user: { type: 'string', arg: '<user>', help: 'GitHub user/org, default derived from package.json' },
-  repo: { type: 'string', arg: '<repo>', help: 'GitHub repository, default derived from package.json' },
   quiet: { type: 'boolean', short: 'q', help: 'do not print to stdout' },
-  version: { type: 'boolean', short: 'v', help: 'print the version' },
-  help: { type: 'boolean', short: 'h', help: 'print this help' }
+  repo: { type: 'string', arg: '<repo>', help: 'GitHub repository, default derived from package.json' },
+  'require-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'keep only commits from PRs with one of these labels' },
+  reverse: { type: 'boolean', help: 'reverse the output order' },
+  'sequence-drop': { type: 'string', arg: '<l,..>', help: 'with --format=sequence, mark commits from PRs with\nthese labels as drop instead of pick' },
+  user: { type: 'string', arg: '<user>', help: 'GitHub user/org, default derived from package.json' },
+  version: { type: 'boolean', short: 'v', help: 'print the version' }
 }
 
 function usage () {
