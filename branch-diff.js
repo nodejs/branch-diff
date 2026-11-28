@@ -137,29 +137,50 @@ async function collect (repoPath, branch, startCommit, endRef) {
   return commitList
 }
 
+// parseArgs ignores `arg` and `help`; they exist only to build the usage text.
+const cliOptions = {
+  format: { type: 'string', arg: '<format>', help: 'simple (default), sequence, sha, plaintext, markdown\nor messageonly' },
+  group: { type: 'boolean', short: 'g', help: 'group commits by subsystem prefix' },
+  reverse: { type: 'boolean', help: 'reverse the output order' },
+  'exclude-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'drop commits from PRs with any of these labels' },
+  'require-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'keep only commits from PRs with one of these labels' },
+  'patch-only': { type: 'boolean', help: 'alias for --exclude-label=semver-major,semver-minor' },
+  'filter-release': { type: 'boolean', help: 'drop Node-style release commits' },
+  'end-ref': { type: 'string', arg: '<ref>', help: 'only list <comparison-branch> commits up to the\ncommit date of <ref>' },
+  'sequence-drop': { type: 'string', arg: '<l,..>', help: 'with --format=sequence, mark commits from PRs with\nthese labels as drop instead of pick' },
+  'find-matching-prs': { type: 'boolean', help: 'look up PRs for commits without PR-URL metadata' },
+  'commit-url': { type: 'string', arg: '<url>', help: 'commit URL template, with {ref}, {ghUser}, {ghRepo}' },
+  user: { type: 'string', arg: '<user>', help: 'GitHub user/org, default derived from package.json' },
+  repo: { type: 'string', arg: '<repo>', help: 'GitHub repository, default derived from package.json' },
+  quiet: { type: 'boolean', short: 'q', help: 'do not print to stdout' },
+  version: { type: 'boolean', short: 'v', help: 'print the version' },
+  help: { type: 'boolean', short: 'h', help: 'print this help' }
+}
+
+function usage () {
+  const flags = Object.entries(cliOptions).map(([name, { short, arg }]) =>
+    `${short ? `-${short}, ` : ''}--${name}${arg ? `=${arg}` : ''}`)
+  const width = Math.max(...flags.map((f) => f.length)) + 1
+  const lines = Object.values(cliOptions).map(({ help }, i) =>
+    `  ${flags[i].padEnd(width)}${help.replaceAll('\n', `\n  ${' '.repeat(width)}`)}`)
+  return `Usage: branch-diff [options] <base-branch> <comparison-branch>
+
+List commits on <comparison-branch> that are not on <base-branch>, matching
+loosely by summary and PR-URL (or author) so backported commits are excluded.
+
+Options:
+${lines.join('\n')}
+`
+}
+
 async function main () {
-  const { values: argv, positionals } = parseArgs({
-    allowPositionals: true,
-    options: {
-      'commit-url': { type: 'string' },
-      'end-ref': { type: 'string' },
-      'exclude-label': { type: 'string', multiple: true },
-      'filter-release': { type: 'boolean' },
-      'find-matching-prs': { type: 'boolean' },
-      format: { type: 'string' },
-      group: { type: 'boolean', short: 'g' },
-      'patch-only': { type: 'boolean' },
-      quiet: { type: 'boolean', short: 'q' },
-      repo: { type: 'string' },
-      'require-label': { type: 'string', multiple: true },
-      reverse: { type: 'boolean' },
-      'sequence-drop': { type: 'string' },
-      user: { type: 'string' },
-      version: { type: 'boolean', short: 'v' }
-    }
-  })
+  const { values: argv, positionals } = parseArgs({ allowPositionals: true, options: cliOptions })
   const [branch1, branch2] = positionals
   const splitLabels = (labels = []) => labels.flatMap((l) => l.split(','))
+
+  if (argv.help) {
+    return process.stdout.write(usage())
+  }
 
   if (argv.version) {
     return console.log(`v ${require('./package.json').version}`)

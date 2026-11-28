@@ -24,6 +24,7 @@ But the comparison isn't quite as strict, generally leading to a shorter list of
 
 ### Options
 
+* `--help` or `-h`: Print usage and options.
 * `--version` or `-v`: Only prints branch-diff's package.json version.
 * `--group` or `-g`: Group commits by prefix, this uses the part of the commit summary that is usually used in Node.js core to indicate subsystem for example. Groups are made up of numbers, letters, `,` and `-`, followed by a `:`.
 * `--exclude-label`: Exclude any commits from the list that come from a GitHub pull request with the given label. Multiple `--exclude-label` options may be provided, they will also be split by `,`. e.g. `--exclude-label=semver-major,meta`.
@@ -37,6 +38,7 @@ But the comparison isn't quite as strict, generally leading to a shorter list of
   - `markdown`: A Markdown formatted from, with links and proper escaping.
   - `messageonly`: Displays the commit message only, implies `--group`.
 * `--filter-release`: Exclude Node-style release commits from the list. e.g. `Working on v1.0.0` or `2015-10-21 Version 2.0.0`.
+* `--end-ref=<ref>`: Only list comparison-branch commits up to the commit date of `<ref>`.
 * `--reverse`: Reverse the results, this is especially useful when piping output to `xargs`.
 * `--commit-url`:A URL template which will be used to generate commit URLs for a repository not hosted in GitHub. `{ref}` is the placeholder that will be replaced with the commit, i.e. `--commit-url=https://gitlab.com/myUser/myRepo/commit/{ref}`. `{ghUser}` and `{ghRepo}` are available if they can be derived from package.json (Gitlab and Bitbucket URLs should be understood in package.json).
 * `--sequence-drop=<label1>[,<label2>[,...]]`: When `--format=sequence`, will output the commits belonging to a PR with a label listed here as `drop` instead of `pick`. This can be useful for a human backporter to understand why a specific commit does not apply cleanly, to spot which commit might be creating conflicts.
