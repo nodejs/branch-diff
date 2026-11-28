@@ -1,0 +1,156 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir, devNull } from 'node:os'
+import { join } from 'node:path'
+import { promisify, stripVTControlCharacters } from 'node:util'
+import { fileURLToPath } from 'node:url'
+
+const execFileP = promisify(execFile)
+const bin = fileURLToPath(new URL('./branch-diff.js', import.meta.url))
+
+// Isolate git from the user's config (signing, hooks, default branch) so
+// fixtures are identical everywhere.
+const env = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: devNull,
+  GIT_CONFIG_NOSYSTEM: '1',
+  NO_COLOR: '1'
+}
+
+let repo
+let tick = 0
+
+async function git (...args) {
+  const { stdout } = await execFileP('git', args, { cwd: repo, env })
+  return stdout.trim()
+}
+
+// Each commit gets a later date than the last so `--until` (used by
+// `--end-ref`) is deterministic.
+async function commit (summary, { body = [], author = 'Alice <alice@example.com>' } = {}) {
+  const date = new Date(Date.UTC(2026, 0, 1) + (++tick) * 60_000).toISOString()
+  const [, name, email] = author.match(/^(.+) <(.+)>$/)
+  await execFileP('git', ['commit', '--allow-empty', '-q', '-m', summary, ...body.flatMap((b) => ['-m', b])], {
+    cwd: repo,
+    env: {
+      ...env,
+      GIT_AUTHOR_NAME: name,
+      GIT_AUTHOR_EMAIL: email,
+      GIT_COMMITTER_NAME: name,
+      GIT_COMMITTER_EMAIL: email,
+      GIT_AUTHOR_DATE: date,
+      GIT_COMMITTER_DATE: date
+    }
+  })
+}
+
+async function branchDiff (...args) {
+  const { stdout } = await execFileP(process.execPath, [bin, ...args], { cwd: repo, env })
+  return stripVTControlCharacters(stdout).split('\n').filter(Boolean)
+}
+
+// Summaries from `simple` format lines: `* [sha] - summary (author) [url]`.
+async function summaries (...args) {
+  return (await branchDiff(...args)).map((line) => line.match(/^\* \[\w+\] - (.+) \(.+?\)(?: \S+)?$/)[1])
+}
+
+// PR-URLs avoid the `/<user>/<project>/<type>/<n>` shape so commit-stream
+// assigns no `ghIssue` and label collection makes no GitHub API calls.
+before(async () => {
+  repo = await mkdtemp(join(tmpdir(), 'branch-diff-test-'))
+  await git('init', '-q', '-b', 'main')
+  await commit('build: shared base')
+
+  await git('checkout', '-q', '-b', 'release')
+  await commit('fs: backport with matching PR-URL', { body: ['PR-URL: https://example.com/pr/1'] })
+  await commit('net: backport matched by author')
+  await commit('doc: same summary, different PR-URL', { body: ['PR-URL: https://example.com/pr/3'] })
+  await commit('test: only on release')
+
+  await git('checkout', '-q', 'main')
+  await commit('fs: backport with matching PR-URL', { body: ['PR-URL: https://example.com/pr/1/'] })
+  await commit('net: backport matched by author')
+  await commit('doc: same summary, different PR-URL', { body: ['PR-URL: https://example.com/pr/4'] })
+  await commit('net: backport matched by author', { author: 'Bob <alice@example.com>' })
+  await commit('net: backport matched by author', { author: 'Alice <alice@elsewhere.example>' })
+  await commit('crypto: only on main')
+  await commit('2026-01-02, Version 1.0.0 (Current)')
+  await commit('Working on v1.0.1')
+  await commit('lib: after end ref')
+})
+
+after(() => rm(repo, { recursive: true, force: true }))
+
+test('lists commits on the comparison branch missing from the base branch', async () => {
+  assert.deepEqual(await summaries('release', 'main'), [
+    'lib: after end ref',
+    'Working on v1.0.1',
+    '2026-01-02, Version 1.0.0 (Current)',
+    'crypto: only on main',
+    'net: backport matched by author', // different email
+    'net: backport matched by author', // different name
+    'doc: same summary, different PR-URL'
+  ])
+})
+
+test('compares in the reverse direction', async () => {
+  assert.deepEqual(await summaries('main', 'release'), [
+    'test: only on release',
+    'doc: same summary, different PR-URL'
+  ])
+})
+
+test('--end-ref stops at the given ref', async () => {
+  const list = await summaries('release', 'main', '--end-ref=main~1')
+  assert.equal(list[0], 'Working on v1.0.1')
+  assert.ok(!list.includes('lib: after end ref'))
+})
+
+test('--filter-release drops release commits', async () => {
+  const list = await summaries('release', 'main', '--filter-release')
+  assert.ok(!list.includes('Working on v1.0.1'))
+  assert.ok(!list.includes('2026-01-02, Version 1.0.0 (Current)'))
+  assert.equal(list.length, 5)
+})
+
+test('--format=sha and --reverse', async () => {
+  const shas = await branchDiff('release', 'main', '--format=sha')
+  assert.equal(shas.length, 7)
+  assert.ok(shas.every((s) => /^[0-9a-f]{10}$/.test(s)))
+  assert.equal(shas[0], (await git('rev-parse', 'main')).slice(0, 10))
+  assert.deepEqual(await branchDiff('release', 'main', '--format=sha', '--reverse'), shas.toReversed())
+})
+
+test('--group orders commits by subsystem', async () => {
+  const list = await summaries('release', 'main', '--group', '--filter-release')
+  assert.deepEqual(list, [
+    'crypto: only on main',
+    'doc: same summary, different PR-URL',
+    'lib: after end ref',
+    'net: backport matched by author',
+    'net: backport matched by author'
+  ])
+})
+
+test('--version prints the package version', async () => {
+  const { version } = JSON.parse(await readFile(new URL('./package.json', import.meta.url)))
+  assert.deepEqual(await branchDiff('--version'), [`v ${version}`])
+})
+
+test('missing branch names is an error', async () => {
+  await assert.rejects(branchDiff('main'), (err) => {
+    assert.equal(err.code, 1)
+    assert.match(err.stderr, /Must supply two branch names to compare/)
+    return true
+  })
+})
+
+test('unknown ref is an error', async () => {
+  await assert.rejects(branchDiff('nope', 'main'), (err) => {
+    assert.equal(err.code, 1)
+    assert.match(err.stderr, /git merge-base nope main" exited with 128/)
+    return true
+  })
+})
