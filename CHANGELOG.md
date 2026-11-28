@@ -1,3 +1,9 @@
+## [4.1.0](https://github.com/nodejs/branch-diff/compare/v4.0.2...v4.1.0) (2026-11-28)
+
+### Features
+
+* add `sequence-drop` passthru CLI flag ([#99](https://github.com/nodejs/branch-diff/issues/99)) ([0b92a4e](https://github.com/nodejs/branch-diff/commit/0b92a4e4e8682d13e4a4039cac02658fb446d2b8))
+
 ## [4.0.2](https://github.com/nodejs/branch-diff/compare/v4.0.1...v4.0.2) (2026-11-20)
 
 ### Trivial Changes
