@@ -57,7 +57,7 @@ export async function branchDiff (branch1, branch2, options) {
 }
 
 async function findMergeBase (repoPath, branch1, branch2) {
-  const chunks = await spawnPromisified('git', ['merge-base', branch1, branch2], {
+  const chunks = await spawnCollect('git', ['merge-base', branch1, branch2], {
     cwd: repoPath,
     stdio: ['ignore', 'pipe', 'inherit']
   }, stdout => stdout.toArray())
