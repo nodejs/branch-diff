@@ -1,3 +1,9 @@
+## [4.1.2](https://github.com/nodejs/branch-diff/compare/v4.1.1...v4.1.2) (2026-11-28)
+
+### Tests
+
+* add CLI tests, trim CI matrix, bump deps ([#103](https://github.com/nodejs/branch-diff/issues/103)) ([b1ffcae](https://github.com/nodejs/branch-diff/commit/b1ffcaee14a265cb456bec7126b2f47b44493671))
+
 ## [4.1.1](https://github.com/nodejs/branch-diff/compare/v4.1.0...v4.1.1) (2026-11-28)
 
 ### Trivial Changes
