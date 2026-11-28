@@ -1,3 +1,9 @@
+## [4.1.1](https://github.com/nodejs/branch-diff/compare/v4.1.0...v4.1.1) (2026-11-28)
+
+### Trivial Changes
+
+* remove `gitexec` in favor of built-in `spawn` ([#100](https://github.com/nodejs/branch-diff/issues/100)) ([b044bf1](https://github.com/nodejs/branch-diff/commit/b044bf1fac0b98cf4a62187c43c9f953997443d1))
+
 ## [4.1.0](https://github.com/nodejs/branch-diff/compare/v4.0.2...v4.1.0) (2026-11-28)
 
 ### Features
