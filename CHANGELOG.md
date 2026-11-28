@@ -1,3 +1,27 @@
+## [4.2.0](https://github.com/nodejs/branch-diff/compare/v4.1.2...v4.2.0) (2026-11-28)
+
+### Features
+
+* add --help ([#104](https://github.com/nodejs/branch-diff/issues/104)) ([823741a](https://github.com/nodejs/branch-diff/commit/823741a57d37fc6a76cb26750a1a16c014b98f01)), closes [#20](https://github.com/nodejs/branch-diff/issues/20)
+
+## [4.1.2](https://github.com/nodejs/branch-diff/compare/v4.1.1...v4.1.2) (2026-11-28)
+
+### Tests
+
+* add CLI tests, trim CI matrix, bump deps ([#103](https://github.com/nodejs/branch-diff/issues/103)) ([b1ffcae](https://github.com/nodejs/branch-diff/commit/b1ffcaee14a265cb456bec7126b2f47b44493671))
+
+## [4.1.1](https://github.com/nodejs/branch-diff/compare/v4.1.0...v4.1.1) (2026-11-28)
+
+### Trivial Changes
+
+* remove `gitexec` in favor of built-in `spawn` ([#100](https://github.com/nodejs/branch-diff/issues/100)) ([b044bf1](https://github.com/nodejs/branch-diff/commit/b044bf1fac0b98cf4a62187c43c9f953997443d1))
+
+## [4.1.0](https://github.com/nodejs/branch-diff/compare/v4.0.2...v4.1.0) (2026-11-28)
+
+### Features
+
+* add `sequence-drop` passthru CLI flag ([#99](https://github.com/nodejs/branch-diff/issues/99)) ([0b92a4e](https://github.com/nodejs/branch-diff/commit/0b92a4e4e8682d13e4a4039cac02658fb446d2b8))
+
 ## [4.0.2](https://github.com/nodejs/branch-diff/compare/v4.0.1...v4.0.2) (2026-11-20)
 
 ### Trivial Changes

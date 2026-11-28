@@ -5,14 +5,15 @@ import { createRequire } from 'module'
 import path from 'path'
 import process from 'process'
 import { pipeline } from 'stream/promises'
-import { parseArgs, promisify } from 'util'
+import { spawn } from 'child_process'
+import { once } from 'events'
+import { parseArgs } from 'util'
 import commitStream from 'commit-stream'
 import split2 from 'split2'
 import pkgtoId from 'pkg-to-id'
 import { isReleaseCommit } from 'changelog-maker/groups'
 import { processCommits } from 'changelog-maker/process-commits'
 import { collectCommitLabels } from 'changelog-maker/collect-commit-labels'
-import gitexec from 'gitexec'
 
 const pkgFile = path.join(process.cwd(), 'package.json')
 const require = createRequire(import.meta.url)
@@ -33,6 +34,15 @@ function replace (s, m) {
   return s
 }
 
+async function spawnCollect (cmd, args, opts, consume) {
+  const cp = spawn(cmd, args, opts)
+  const [result, [code, signal]] = await Promise.all([consume(cp.stdout), once(cp, 'close')])
+  if (code !== 0) {
+    throw new Error(`Command "${[cmd, ...args].join(' ')}" exited with ${signal || code}`)
+  }
+  return result
+}
+
 export async function branchDiff (branch1, branch2, options) {
   if (!branch1 || !branch2) {
     throw new Error('Must supply two branch names to compare')
@@ -47,9 +57,11 @@ export async function branchDiff (branch1, branch2, options) {
 }
 
 async function findMergeBase (repoPath, branch1, branch2) {
-  const gitcmd = `git merge-base ${branch1} ${branch2}`
-  const data = await promisify(gitexec.execCollect)(repoPath, gitcmd)
-  return data.substr(0, 10)
+  const chunks = await spawnCollect('git', ['merge-base', branch1, branch2], {
+    cwd: repoPath,
+    stdio: ['ignore', 'pipe', 'inherit']
+  }, stdout => stdout.toArray())
+  return Buffer.concat(chunks).toString('utf-8', 0, 10)
 }
 
 function normalizeIfTrailingSlash (commit) {
@@ -108,41 +120,67 @@ async function collect (repoPath, branch, startCommit, endRef, gitLogFlags = '')
   const _gitcmd = replace(gitcmd, { branch, startCommit, untilcmd, gitLogFlags })
 
   const commitList = []
-  await pipeline(
-    gitexec.exec(repoPath, _gitcmd),
+  await spawnCollect(_gitcmd, [], {
+    shell: true,
+    cwd: repoPath,
+    stdio: ['ignore', 'pipe', 'inherit']
+  }, (stdout) => pipeline(
+    stdout,
     split2(),
     commitStream(ghId.user, ghId.repo),
     async function * (source) {
       for await (const commit of source) {
         commitList.push(commit)
       }
-    })
+    }
+  ))
   return commitList
 }
 
+// parseArgs ignores `arg` and `help`; they exist only to build the usage text.
+const cliOptions = {
+  'commit-url': { type: 'string', arg: '<url>', help: 'commit URL template, with {ref}, {ghUser}, {ghRepo}' },
+  'end-ref': { type: 'string', arg: '<ref>', help: 'only list <comparison-branch> commits up to the\ncommit date of <ref>' },
+  'exclude-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'drop commits from PRs with any of these labels' },
+  'filter-release': { type: 'boolean', help: 'drop Node-style release commits' },
+  'find-matching-prs': { type: 'boolean', help: 'look up PRs for commits without PR-URL metadata' },
+  format: { type: 'string', arg: '<format>', help: 'simple (default), sequence, sha, plaintext, markdown\nor messageonly' },
+  group: { type: 'boolean', short: 'g', help: 'group commits by subsystem prefix' },
+  help: { type: 'boolean', short: 'h', help: 'print this help' },
+  'patch-only': { type: 'boolean', help: 'alias for --exclude-label=semver-major,semver-minor' },
+  quiet: { type: 'boolean', short: 'q', help: 'do not print to stdout' },
+  repo: { type: 'string', arg: '<repo>', help: 'GitHub repository, default derived from package.json' },
+  'require-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'keep only commits from PRs with one of these labels' },
+  reverse: { type: 'boolean', help: 'reverse the output order' },
+  'sequence-drop': { type: 'string', arg: '<l,..>', help: 'with --format=sequence, mark commits from PRs with\nthese labels as drop instead of pick' },
+  user: { type: 'string', arg: '<user>', help: 'GitHub user/org, default derived from package.json' },
+  version: { type: 'boolean', short: 'v', help: 'print the version' }
+}
+
+function usage () {
+  const flags = Object.entries(cliOptions).map(([name, { short, arg }]) =>
+    `${short ? `-${short}, ` : ''}--${name}${arg ? `=${arg}` : ''}`)
+  const width = Math.max(...flags.map((f) => f.length)) + 1
+  const lines = Object.values(cliOptions).map(({ help }, i) =>
+    `  ${flags[i].padEnd(width)}${help.replaceAll('\n', `\n  ${' '.repeat(width)}`)}`)
+  return `Usage: branch-diff [options] <base-branch> <comparison-branch>
+
+List commits on <comparison-branch> that are not on <base-branch>, matching
+loosely by summary and PR-URL (or author) so backported commits are excluded.
+
+Options:
+${lines.join('\n')}
+`
+}
+
 async function main () {
-  const { values: argv, positionals } = parseArgs({
-    allowPositionals: true,
-    options: {
-      'commit-url': { type: 'string' },
-      'end-ref': { type: 'string' },
-      'exclude-label': { type: 'string', multiple: true },
-      'extra-git-log-flags': { type: 'string' },
-      'filter-release': { type: 'boolean' },
-      'find-matching-prs': { type: 'boolean' },
-      format: { type: 'string' },
-      group: { type: 'boolean', short: 'g' },
-      'patch-only': { type: 'boolean' },
-      quiet: { type: 'boolean', short: 'q' },
-      repo: { type: 'string' },
-      'require-label': { type: 'string', multiple: true },
-      reverse: { type: 'boolean' },
-      user: { type: 'string' },
-      version: { type: 'boolean', short: 'v' }
-    }
-  })
+  const { values: argv, positionals } = parseArgs({ allowPositionals: true, options: cliOptions })
   const [branch1, branch2] = positionals
   const splitLabels = (labels = []) => labels.flatMap((l) => l.split(','))
+
+  if (argv.help) {
+    return process.stdout.write(usage())
+  }
 
   if (argv.version) {
     return console.log(`v ${require('./package.json').version}`)
