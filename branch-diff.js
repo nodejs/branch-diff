@@ -22,8 +22,6 @@ const pkgId = pkgtoId(pkgData)
 const refcmd = 'git rev-list --max-count=1 {{ref}}'
 const commitdatecmd = '$(git show -s --format=%cd `{{refcmd}}`)'
 const gitcmd = 'git log {{startCommit}}..{{branch}} --until="{{untilcmd}}"'
-// Unquoted so the shell splits it on whitespace; `set -f` disables shell globbing (git will still interpret e.g. * as meaning any file).
-const pathscmd = 'set -f; {{gitcmd}} -- $BRANCH_DIFF_PATHS'
 const ghId = {
   user: pkgId.user || 'nodejs',
   repo: pkgId.name || 'node'
@@ -118,18 +116,18 @@ async function diffCollected (options, branchCommits) {
   return list
 }
 
-async function collect (repoPath, branch, startCommit, endRef, paths = '') {
+async function collect (repoPath, branch, startCommit, endRef, paths = []) {
   const endrefcmd = endRef && replace(refcmd, { ref: endRef })
   const untilcmd = endRef ? replace(commitdatecmd, { refcmd: endrefcmd }) : ''
   const logcmd = replace(gitcmd, { branch, startCommit, untilcmd })
-  const _gitcmd = paths.trim() ? replace(pathscmd, { gitcmd: logcmd }) : logcmd
+  const _gitcmd = paths.length ? `${logcmd} -- ${paths.map((_, i) => `"$BRANCH_DIFF_PATH_${i}"`).join(' ')}` : logcmd
 
   const commitList = []
   await spawnCollect(_gitcmd, [], {
     shell: true,
     cwd: repoPath,
     // Passing it through the env to short-circuit the shell, in case it contains e.g. `$`
-    env: { ...process.env, BRANCH_DIFF_PATHS: paths },
+    env: { ...process.env, ...Object.fromEntries(paths.map((val, i) => [`BRANCH_DIFF_PATH_${i}`, val])) },
     stdio: ['ignore', 'pipe', 'inherit']
   }, (stdout) => pipeline(
     stdout,
@@ -155,7 +153,7 @@ const cliOptions = {
   group: { type: 'boolean', short: 'g', help: 'group commits by subsystem prefix' },
   help: { type: 'boolean', short: 'h', help: 'print this help' },
   'patch-only': { type: 'boolean', help: 'alias for --exclude-label=semver-major,semver-minor' },
-  paths: { type: 'string', arg: '<p ..>', help: 'only list <comparison-branch> commits touching\nthese space-separated git pathspecs' },
+  path: { type: 'string', multiple: true, arg: '<p ..>', help: 'only list <comparison-branch> commits touching\nthis git pathspec' },
   quiet: { type: 'boolean', short: 'q', help: 'do not print to stdout' },
   repo: { type: 'string', arg: '<repo>', help: 'GitHub repository, default derived from package.json' },
   'require-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'keep only commits from PRs with one of these labels' },
@@ -211,7 +209,7 @@ async function main () {
   const options = {
     group: argv.group,
     excludeLabels,
-    paths: argv.paths,
+    paths: argv.path,
     requireLabels,
     endRef: argv['end-ref']
   }

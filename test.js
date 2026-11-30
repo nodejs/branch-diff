@@ -140,50 +140,54 @@ test('--group orders commits by subsystem', async () => {
   ])
 })
 
-test('--paths limits the output to commits touching the given path', async () => {
-  assert.deepEqual(await summaries('release', 'main', '--paths=lib'), [
+test('--path limits the output to commits touching the given path', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=lib'), [
     'lib: after end ref',
     'crypto: only on main',
     'net: backport matched by author'
   ])
 })
 
-test('--paths accepts a space-separated list', async () => {
-  assert.deepEqual(await summaries('release', 'main', '--paths=doc lib/crypto.js'), [
+test('--path accepts paths containing a space', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=doc lib/crypto.js'), [])
+})
+
+test('--path can be passed multiple times', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=doc', '--path=lib/crypto.js'), [
     'crypto: only on main',
     'doc: same summary, different PR-URL'
   ])
 })
 
-test('--paths combines with --end-ref', async () => {
-  assert.deepEqual(await summaries('release', 'main', '--paths=lib', '--end-ref=main~1'), [
+test('--path combines with --end-ref', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=lib', '--end-ref=main~1'), [
     'crypto: only on main',
     'net: backport matched by author'
   ])
 })
 
-test('--paths matching nothing prints nothing', async () => {
-  assert.deepEqual(await branchDiff('release', 'main', '--paths=nope'), [])
+test('--path matching nothing prints nothing', async () => {
+  assert.deepEqual(await branchDiff('release', 'main', '--path=nope'), [])
 })
 
-test('--paths does not hide backports that touched fewer files', async () => {
+test('--path does not hide backports that touched fewer files', async () => {
   // main's fs commit touches test/fs.js, its backport on release does not.
-  assert.deepEqual(await summaries('release', 'main', '--paths=test'), [])
+  assert.deepEqual(await summaries('release', 'main', '--path=test'), [])
 })
 
-test('--paths globs are git pathspecs, not shell globs', async () => {
+test('--path globs are git pathspecs, not shell globs', async () => {
   // The working tree is main, which has test/fs.js but not test/only-release.js.
-  assert.deepEqual(await summaries('main', 'release', '--paths=test/*.js'), ['test: only on release'])
+  assert.deepEqual(await summaries('main', 'release', '--path=test/*.js'), ['test: only on release'])
 })
 
-test('--paths supports pathspec magic', async () => {
-  assert.deepEqual(await summaries('release', 'main', '--paths=:(exclude)lib'), [
+test('--path supports pathspec magic', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=:(exclude)lib'), [
     'doc: same summary, different PR-URL'
   ])
 })
 
-test('--paths is not evaluated by the shell', async () => {
-  await summaries('release', 'main', '--paths=lib $(touch pwned) `touch pwned`; touch pwned')
+test('--path is not evaluated by the shell', async () => {
+  await summaries('release', 'main', '--path=lib $(touch pwned) `touch pwned`; touch pwned')
   await assert.rejects(access(join(repo, 'pwned')))
 })
 

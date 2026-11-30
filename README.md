@@ -39,7 +39,7 @@ But the comparison isn't quite as strict, generally leading to a shorter list of
 * `--group` or `-g`: Group commits by prefix, this uses the part of the commit summary that is usually used in Node.js core to indicate subsystem for example. Groups are made up of numbers, letters, `,` and `-`, followed by a `:`.
 * `--help` or `-h`: Print usage and options.
 * `--patch-only`: An alias for `--exclude-label=semver-major,semver-minor`.
-* `--paths`: Space-separated list of paths to limit the output to commits touching a subset of the repository. See https://git-scm.com/docs/git-log#_history_simplification.
+* `--path`: Path to limit the output to commits touching a subset of the repository. Can be passed multiple times. See https://git-scm.com/docs/git-log#_history_simplification.
 * `--quiet` or `-q`: Do not print to stdout.
 * `--repo`: Override the auto-detected GitHub repository name derived from package.json
 * `--require-label`: Only include commits in the list that come from a GitHub pull request with the given label. Multiple `--require-label` options may be provided, they will also be split by `,`. e.g. `--require-label=test,doc`.
