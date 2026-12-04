@@ -1,3 +1,9 @@
+## [4.2.1](https://github.com/nodejs/branch-diff/compare/v4.2.0...v4.2.1) (2026-12-04)
+
+### Trivial Changes
+
+* **deps-dev:** bump semantic-release from 25.0.9 to 26.0.1 ([#105](https://github.com/nodejs/branch-diff/issues/105)) ([54de605](https://github.com/nodejs/branch-diff/commit/54de605c6deaba0bb987a3a547576d657466782d))
+
 ## [4.2.0](https://github.com/nodejs/branch-diff/compare/v4.1.2...v4.2.0) (2026-11-28)
 
 ### Features
