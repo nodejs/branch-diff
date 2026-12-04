@@ -1,9 +1,9 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir, devNull } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { promisify, stripVTControlCharacters } from 'node:util'
 import { fileURLToPath } from 'node:url'
 
@@ -29,7 +29,12 @@ async function git (...args) {
 
 // Each commit gets a later date than the last so `--until` (used by
 // `--end-ref`) is deterministic.
-async function commit (summary, { body = [], author = 'Alice <alice@example.com>' } = {}) {
+async function commit (summary, { body = [], author = 'Alice <alice@example.com>', files = [] } = {}) {
+  for (const file of files) {
+    await mkdir(join(repo, dirname(file)), { recursive: true })
+    await writeFile(join(repo, file), `${summary}\n`, { flag: 'a' })
+    await git('add', file)
+  }
   const date = new Date(Date.UTC(2026, 0, 1) + (++tick) * 60_000).toISOString()
   const [, name, email] = author.match(/^(.+) <(.+)>$/)
   await execFileP('git', ['commit', '--allow-empty', '-q', '-m', summary, ...body.flatMap((b) => ['-m', b])], {
@@ -64,21 +69,22 @@ before(async () => {
   await commit('build: shared base')
 
   await git('checkout', '-q', '-b', 'release')
-  await commit('fs: backport with matching PR-URL', { body: ['PR-URL: https://example.com/pr/1'] })
+  await commit('fs: backport with matching PR-URL', { body: ['PR-URL: https://example.com/pr/1'], files: ['lib/fs.js'] })
   await commit('net: backport matched by author')
-  await commit('doc: same summary, different PR-URL', { body: ['PR-URL: https://example.com/pr/3'] })
-  await commit('test: only on release')
+  await commit('doc: same summary, different PR-URL', { body: ['PR-URL: https://example.com/pr/3'], files: ['doc/a.md'] })
+  await commit('test: only on release', { files: ['test/only-release.js'] })
 
   await git('checkout', '-q', 'main')
-  await commit('fs: backport with matching PR-URL', { body: ['PR-URL: https://example.com/pr/1/'] })
+  // The release backport above dropped the test change.
+  await commit('fs: backport with matching PR-URL', { body: ['PR-URL: https://example.com/pr/1/'], files: ['lib/fs.js', 'test/fs.js'] })
   await commit('net: backport matched by author')
-  await commit('doc: same summary, different PR-URL', { body: ['PR-URL: https://example.com/pr/4'] })
-  await commit('net: backport matched by author', { author: 'Bob <alice@example.com>' })
+  await commit('doc: same summary, different PR-URL', { body: ['PR-URL: https://example.com/pr/4'], files: ['doc/a.md'] })
+  await commit('net: backport matched by author', { author: 'Bob <alice@example.com>', files: ['lib/net.js'] })
   await commit('net: backport matched by author', { author: 'Alice <alice@elsewhere.example>' })
-  await commit('crypto: only on main')
+  await commit('crypto: only on main', { files: ['lib/crypto.js'] })
   await commit('2026-01-02, Version 1.0.0 (Current)')
   await commit('Working on v1.0.1')
-  await commit('lib: after end ref')
+  await commit('lib: after end ref', { files: ['lib/after.js'] })
 })
 
 after(() => rm(repo, { recursive: true, force: true }))
@@ -132,6 +138,57 @@ test('--group orders commits by subsystem', async () => {
     'net: backport matched by author',
     'net: backport matched by author'
   ])
+})
+
+test('--path limits the output to commits touching the given path', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=lib'), [
+    'lib: after end ref',
+    'crypto: only on main',
+    'net: backport matched by author'
+  ])
+})
+
+test('--path accepts paths containing a space', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=doc lib/crypto.js'), [])
+})
+
+test('--path can be passed multiple times', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=doc', '--path=lib/crypto.js'), [
+    'crypto: only on main',
+    'doc: same summary, different PR-URL'
+  ])
+})
+
+test('--path combines with --end-ref', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=lib', '--end-ref=main~1'), [
+    'crypto: only on main',
+    'net: backport matched by author'
+  ])
+})
+
+test('--path matching nothing prints nothing', async () => {
+  assert.deepEqual(await branchDiff('release', 'main', '--path=nope'), [])
+})
+
+test('--path does not hide backports that touched fewer files', async () => {
+  // main's fs commit touches test/fs.js, its backport on release does not.
+  assert.deepEqual(await summaries('release', 'main', '--path=test'), [])
+})
+
+test('--path globs are git pathspecs, not shell globs', async () => {
+  // The working tree is main, which has test/fs.js but not test/only-release.js.
+  assert.deepEqual(await summaries('main', 'release', '--path=test/*.js'), ['test: only on release'])
+})
+
+test('--path supports pathspec magic', async () => {
+  assert.deepEqual(await summaries('release', 'main', '--path=:(exclude)lib'), [
+    'doc: same summary, different PR-URL'
+  ])
+})
+
+test('--path is not evaluated by the shell', async () => {
+  await summaries('release', 'main', '--path=lib $(touch pwned) `touch pwned`; touch pwned')
+  await assert.rejects(access(join(repo, 'pwned')))
 })
 
 test('--version prints the package version', async () => {

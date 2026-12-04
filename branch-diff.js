@@ -29,7 +29,7 @@ const ghId = {
 
 function replace (s, m) {
   Object.keys(m).forEach(function (k) {
-    s = s.replace(new RegExp('\\{\\{' + k + '\\}\\}', 'g'), m[k])
+    s = s.replace(new RegExp('\\{\\{' + k + '\\}\\}', 'g'), () => m[k])
   })
   return s
 }
@@ -51,7 +51,9 @@ export async function branchDiff (branch1, branch2, options) {
   const repoPath = options.repoPath || process.cwd()
   const commit = await findMergeBase(repoPath, branch1, branch2)
   const branchCommits = await Promise.all([branch1, branch2].map(async (branch) => {
-    return collect(repoPath, branch, commit, branch === branch2 && options.endRef)
+    return branch === branch2
+      ? collect(repoPath, branch, commit, options.endRef, options.paths)
+      : collect(repoPath, branch, commit)
   }))
   return await diffCollected(options, branchCommits)
 }
@@ -114,15 +116,18 @@ async function diffCollected (options, branchCommits) {
   return list
 }
 
-async function collect (repoPath, branch, startCommit, endRef) {
+async function collect (repoPath, branch, startCommit, endRef, paths = []) {
   const endrefcmd = endRef && replace(refcmd, { ref: endRef })
   const untilcmd = endRef ? replace(commitdatecmd, { refcmd: endrefcmd }) : ''
-  const _gitcmd = replace(gitcmd, { branch, startCommit, untilcmd })
+  const logcmd = replace(gitcmd, { branch, startCommit, untilcmd })
+  const _gitcmd = paths.length ? `${logcmd} -- ${paths.map((_, i) => `"$BRANCH_DIFF_PATH_${i}"`).join(' ')}` : logcmd
 
   const commitList = []
   await spawnCollect(_gitcmd, [], {
     shell: true,
     cwd: repoPath,
+    // Passing it through the env to short-circuit the shell, in case it contains e.g. `$`
+    env: { ...process.env, ...Object.fromEntries(paths.map((val, i) => [`BRANCH_DIFF_PATH_${i}`, val])) },
     stdio: ['ignore', 'pipe', 'inherit']
   }, (stdout) => pipeline(
     stdout,
@@ -148,6 +153,7 @@ const cliOptions = {
   group: { type: 'boolean', short: 'g', help: 'group commits by subsystem prefix' },
   help: { type: 'boolean', short: 'h', help: 'print this help' },
   'patch-only': { type: 'boolean', help: 'alias for --exclude-label=semver-major,semver-minor' },
+  path: { type: 'string', multiple: true, arg: '<p ..>', help: 'only list <comparison-branch> commits touching\nthis git pathspec' },
   quiet: { type: 'boolean', short: 'q', help: 'do not print to stdout' },
   repo: { type: 'string', arg: '<repo>', help: 'GitHub repository, default derived from package.json' },
   'require-label': { type: 'string', multiple: true, arg: '<l,..>', help: 'keep only commits from PRs with one of these labels' },
@@ -203,6 +209,7 @@ async function main () {
   const options = {
     group: argv.group,
     excludeLabels,
+    paths: argv.path,
     requireLabels,
     endRef: argv['end-ref']
   }
